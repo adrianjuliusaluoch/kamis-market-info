@@ -1,10 +1,10 @@
 name: KAMIS incremental load
 
 on:
-  workflow_dispatch:          # manual run from the Actions tab
+  workflow_dispatch:
 
 permissions:
-  contents: write             # needed to commit the updated DB back
+  contents: write
 
 jobs:
   load:
@@ -30,33 +30,31 @@ jobs:
       - name: Install browser
         run: python -m playwright install chromium-headless-shell
 
-      - name: Install Cloudflare WARP
-        run: |
-          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
-          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
-          sudo apt-get update
-          sudo apt-get install -y cloudflare-warp
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.TS_EXIT_NODE }}
 
-      - name: Connect WARP
+      - name: Route through the phone
         run: |
+          sudo tailscale set --exit-node=${{ secrets.TS_EXIT_NODE }}
           sleep 5
-          warp-cli --accept-tos registration new
-          warp-cli --accept-tos connect
-          sleep 10
-          curl -s -m 30 https://www.cloudflare.com/cdn-cgi/trace | grep -E "ip=|loc=|warp="
+          curl -s -m 30 https://www.cloudflare.com/cdn-cgi/trace | grep -E "loc="
 
       - name: Can we reach KAMIS?
         run: |
-          curl -sS -o /dev/null -m 30 -w "HTTP %{http_code} in %{time_total}s\n" \
-            "https://kamis.kilimo.go.ke/site/market?product=1&per_page=13" \
-            || echo "unreachable from this runner"
+          curl -sS --fail -o /dev/null -m 60 -w "HTTP %{http_code} in %{time_total}s\n" \
+            "https://kamis.kilimo.go.ke/site/market?product=1&per_page=13"
 
       - name: Run incremental load
         run: python kamis.py
 
-      - name: Disconnect WARP
+      - name: Stop using the phone
         if: always()
-        run: warp-cli --accept-tos disconnect || true
+        run: sudo tailscale set --exit-node= || true
 
       - name: Commit updated database
         run: |
