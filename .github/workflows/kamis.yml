@@ -1,15 +1,36 @@
-name: KAMIS incremental load
+name: Incremental Load
 
 on:
   workflow_dispatch:
+    inputs:
+      products:
+        description: "Product ids, space separated (e.g. '1 61'). Empty = all products in config.py"
+        type: string
+        default: ""
+      full:
+        description: "Read the whole history, not just back to the last date held (use for the first load)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: kamis
+  cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   load:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 120
+    env:
+      HF_NAMESPACE: ${{ secrets.HF_NAMESPACE }}
+      HF_BUCKET: ${{ secrets.HF_BUCKET }}
+      HF_S3_KEY_ID: ${{ secrets.HF_S3_KEY_ID }}
+      HF_S3_SECRET: ${{ secrets.HF_S3_SECRET }}
+      PG_CATALOG: ${{ secrets.PG_CATALOG }}
+      PRODUCTS: ${{ inputs.products }}
+      FULL: ${{ inputs.full }}
     steps:
       - uses: actions/checkout@v4
 
@@ -39,28 +60,34 @@ jobs:
           ping: ${{ secrets.TS_EXIT_NODE }}
 
       - name: Route through the phone
+        env:
+          EXIT: ${{ secrets.TS_EXIT_NODE }}
         run: |
-          sudo tailscale set --exit-node=${{ secrets.TS_EXIT_NODE }}
-          sleep 5
-          curl -s -m 30 https://www.cloudflare.com/cdn-cgi/trace | grep -E "loc="
+          for i in $(seq 1 12); do
+            if sudo tailscale ping --c 1 --until-direct=false --timeout 10s "$EXIT"; then break; fi
+            echo "phone not answering (attempt $i): wake and unlock it"
+            sleep 10
+          done
+          sudo tailscale set --exit-node="$EXIT"
+          ok=0
+          for i in $(seq 1 6); do
+            if curl -s -m 20 https://www.cloudflare.com/cdn-cgi/trace | grep -E "loc="; then ok=1; break; fi
+            echo "no traffic through the phone yet (attempt $i)"
+            sleep 5
+          done
+          [ "$ok" = 1 ] || { echo "not routed through the phone"; exit 1; }
 
       - name: Can we reach KAMIS?
         run: |
           curl -sS --fail -o /dev/null -m 60 -w "HTTP %{http_code} in %{time_total}s\n" \
             "https://kamis.kilimo.go.ke/site/market?product=1&per_page=13"
 
-      - name: Run incremental load
-        run: python kamis.py
+      - name: Load into the lake
+        run: |
+          FLAG=""
+          if [ "$FULL" = "true" ]; then FLAG="--full"; fi
+          python ingestion/kamis.py $PRODUCTS $FLAG
 
       - name: Stop using the phone
         if: always()
         run: sudo tailscale set --exit-node= || true
-
-      - name: Commit updated database
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add kamis.duckdb
-          git diff --cached --quiet || git commit -m "KAMIS update $(date -u +%F)"
-          git pull --rebase
-          git push
