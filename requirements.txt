@@ -1,4 +1,6 @@
 playwright
-pandas
 lxml
+pandas
 duckdb
+boto3
+python-dotenv
