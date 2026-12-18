@@ -1,4 +1,4 @@
-name: KAMIS reset lake (manual)
+name: Reset
 
 on:
   workflow_dispatch:
