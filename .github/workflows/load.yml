@@ -1,4 +1,4 @@
-name: Incremental Load
+name: Load
 
 on:
   workflow_dispatch:
