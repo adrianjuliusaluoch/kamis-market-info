@@ -18,9 +18,7 @@ site_columns = list(headers.values())
 columns = {"product_id": "INTEGER", **{c: "VARCHAR" for c in site_columns}, "loaded_at": "TIMESTAMP"}
 
 tables = {
-    table: columns,
-    "log": {"started_at": "TIMESTAMP", "product_id": "INTEGER", "cutoff": "VARCHAR", "pages_read": "INTEGER",
-            "rows_read": "INTEGER", "new_rows": "INTEGER", "outcome": "VARCHAR"},
+    table: columns
 }
 
 
