@@ -2,7 +2,6 @@
 The two columns the site does not show are product_id (the product we asked for) and loaded_at (when we saved the row).
 
     prices   one row per table row on the site, added when first seen. Insert-only, never changed.
-    log      one row per product per run
 """
 
 table = "prices"
@@ -18,7 +17,7 @@ site_columns = list(headers.values())
 columns = {"product_id": "INTEGER", **{c: "VARCHAR" for c in site_columns}, "loaded_at": "TIMESTAMP"}
 
 tables = {
-    table: columns
+    table: columns,
 }
 
 
