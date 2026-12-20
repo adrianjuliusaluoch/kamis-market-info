@@ -13,7 +13,7 @@ on:
         default: false
 
 concurrency:
-  group: kamis
+  group: kamis-scrape
   cancel-in-progress: false
 
 permissions:
