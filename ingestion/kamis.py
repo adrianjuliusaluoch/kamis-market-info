@@ -13,7 +13,7 @@ so re-running is safe.
 import argparse
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import lxml.html
 import pandas as pd
@@ -113,19 +113,12 @@ def cutoff_for(con, product, full):
 
 def run_product(con, page, product):
     name = config.PRODUCTS.get(product, "?")
-    started = datetime.now()
     cutoff = cutoff_for(con, product, ARGS.full)
     per_page = PER_PAGE if cutoff is not None else FULL_PER_PAGE
     print(f"\n[{product} {name}] " + (f"reading back to {cutoff}" if cutoff else "reading everything"))
-    log = {"started_at": started, "product_id": product, "cutoff": str(cutoff) if cutoff else None,
-           "pages_read": 0, "rows_read": 0, "outcome": "failed"}
-    rows = []
-    try:
-        rows, log["pages_read"], log["rows_read"] = fetch_since(page, product, cutoff, per_page)
-        log["outcome"] = "finished"
-    finally:
-        new = lake.save(con, product, rows if log["outcome"] == "finished" else [], log)
-    print(f"  read {log['rows_read']} rows, {new} new")
+    rows, pages_read, rows_read = fetch_since(page, product, cutoff, per_page)
+    new = lake.save(con, product, rows)
+    print(f"  read {rows_read} rows in {pages_read} pages, {new} new")
     return new
 
 
