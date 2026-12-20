@@ -57,8 +57,8 @@ def raw_path(product, run_time):
             f"day={run_time:%d}/{schema.table}_{product}_{run_time:%Y%m%d%H%M%S}.parquet")
 
 
-def save(con, product, rows, log):
-    """Add the rows the lake does not have yet. rows = list of {site column: text}; log = the run's log row (a dict).
+def save(con, product, rows):
+    """Add the rows the lake does not have yet. rows = list of {site column: text}. Returns how many were new.
 
     A row counts as already there when the lake has an identical row (every column the same) for that product and
     date. If the site shows the same row twice, both are kept: the lake keeps as many copies as the site shows.
@@ -88,21 +88,10 @@ def save(con, product, rows, log):
     """)
 
     n = count(con, f"new_{t}")
-    if n:                                                       # raw layer first
+    if n:                                                       # raw layer first, then the lake
         con.execute(f"copy (select * from new_{t}) to '{q(raw_path(product, run_time))}' (format parquet)")
-    print(f"  raw {t}: {n:,} new rows")
-
-    log = {**log, "new_rows": n}
-    log_cols = list(schema.tables["log"])
-    con.execute("begin")
-    try:
         con.execute(f"insert into lake.{t} by name select * from new_{t}")
-        con.execute(f"insert into lake.log ({', '.join(log_cols)}) values ({', '.join('?' * len(log_cols))})",
-                    [log.get(c) for c in log_cols])
-        con.execute("commit")
-    except Exception:
-        con.execute("rollback")
-        raise
+    print(f"  raw {t}: {n:,} new rows")
     return n
 
 
