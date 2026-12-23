@@ -25,7 +25,7 @@ import lake
 import schema
 
 BASE = "https://kamis.kilimo.go.ke/site/market"
-LOOKBACK_DAYS = 7
+LOOKBACK_DAYS = 2
 PER_PAGE = 50                # normal runs: a week or so of rows is one or two small pages
 BASELINE_PER_PAGE = 1500       # first run (or --full): reading back to START_DATE, a few pages per product
 SLEEP_BETWEEN_PAGES = 2
