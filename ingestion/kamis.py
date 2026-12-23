@@ -27,7 +27,7 @@ BASE = "https://kamis.kilimo.go.ke/site/market"
 LOOKBACK_DAYS = 7
 PER_PAGE = 50
 FULL_PER_PAGE = 3000          # the site's maximum per page, used when the lake has nothing yet
-SLEEP_BETWEEN_PAGES = 1.5
+SLEEP_BETWEEN_PAGES = 2
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 
