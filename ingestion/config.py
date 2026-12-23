@@ -23,6 +23,9 @@ RAW_PREFIX = f"raw/{lake_name}/"
 if not re.fullmatch(r"[a-z][a-z0-9_]*", CATALOG_SCHEMA):
     raise SystemExit(f"lake_name {lake_name!r} is not usable as a schema name (lowercase letters, digits, _)")
 
+# the first run (and --full) reads back to this date and no further; older years are not loaded
+START_DATE = "2026-01-01"
+
 # the KAMIS products to load: product id -> name (the name is only for messages; the table keeps the id)
 PRODUCTS = {
     1: "Dry Maize",
@@ -43,9 +46,11 @@ PRODUCTS = {
     226: "Banana",
     150: "Water Melon",
     151: "Pineapples",
+    142: "Avocado",
     153: "Milk",
     140: "Cattle",
     167: "Sheep",
     168: "Goat",
-    227: "Chicken"
+    227: "Chicken",
+    217: "Fertilizer"
 }
