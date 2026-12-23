@@ -2,11 +2,12 @@
 
     python ingestion/kamis.py                    # every product in config.PRODUCTS, new rows only
     python ingestion/kamis.py 1 61               # just products 1 and 61
-    python ingestion/kamis.py --full             # ignore what the lake holds and read the whole history
+    python ingestion/kamis.py --full             # ignore what the lake holds and read everything since config.START_DATE
 
 The site lists prices newest first. For each product the script reads pages from the top until it reaches rows older
 than (the newest date already in the lake) minus LOOKBACK_DAYS, so rows the site adds or corrects a few days late are
-still caught. The first run for a product has nothing in the lake, so it reads everything.
+still caught. The first run for a product has nothing in the lake, so it reads back to config.START_DATE (the baseline)
+and never further: older years are not loaded.
 Nothing is parsed or cleaned: every value is saved as the text the site shows. Rows the lake already holds are skipped,
 so re-running is safe.
 """
@@ -25,9 +26,9 @@ import schema
 
 BASE = "https://kamis.kilimo.go.ke/site/market"
 LOOKBACK_DAYS = 7
-PER_PAGE = 50
-FULL_PER_PAGE = 3000          # the site's maximum per page, used when the lake has nothing yet
-SLEEP_BETWEEN_PAGES = 2
+PER_PAGE = 100                # normal runs: a week or so of rows is one or two small pages
+BASELINE_PER_PAGE = 500       # first run (or --full): reading back to START_DATE, a few pages per product
+SLEEP_BETWEEN_PAGES = 1.5
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 
@@ -104,21 +105,24 @@ def fetch_since(page, product, cutoff, per_page):
 
 # ---------------------------------------------------------------- run
 def cutoff_for(con, product, full):
-    """The date to read back to, or None for everything."""
+    """(the date to read back to, True if this is a baseline read). Never earlier than config.START_DATE."""
+    start = pd.Timestamp(config.START_DATE).date()
     if full:
-        return None
+        return start, True
     held = [d for d in (day_of(t) for t in lake.dates_in_lake(con, product)) if d is not None]
-    return (max(held) - timedelta(days=LOOKBACK_DAYS)) if held else None
+    if not held:
+        return start, True
+    return max(start, max(held) - timedelta(days=LOOKBACK_DAYS)), False
 
 
 def run_product(con, page, product):
     name = config.PRODUCTS.get(product, "?")
-    cutoff = cutoff_for(con, product, ARGS.full)
-    per_page = PER_PAGE if cutoff is not None else FULL_PER_PAGE
-    print(f"\n[{product} {name}] " + (f"reading back to {cutoff}" if cutoff else "reading everything"))
+    cutoff, baseline = cutoff_for(con, product, ARGS.full)
+    per_page = BASELINE_PER_PAGE if baseline else PER_PAGE
+    print(f"\n[{product} {name}] reading back to {cutoff}" + (" (baseline)" if baseline else ""))
     rows, pages_read, rows_read = fetch_since(page, product, cutoff, per_page)
     new = lake.save(con, product, rows)
-    print(f"  read {rows_read} rows in {pages_read} pages, {new} new")
+    print(f"  read {rows_read} rows, {new} new")
     return new
 
 
@@ -150,7 +154,7 @@ def main(products):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="KAMIS market prices -> the lake")
     parser.add_argument("products", nargs="*", type=int, help="product ids; none = all in config.PRODUCTS")
-    parser.add_argument("--full", action="store_true", help="read the whole history for each product")
+    parser.add_argument("--full", action="store_true", help="read everything since config.START_DATE for each product")
     ARGS = parser.parse_args()
     unknown = [p for p in ARGS.products if p not in config.PRODUCTS]
     if unknown:
